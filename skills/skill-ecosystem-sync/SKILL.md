@@ -1,7 +1,7 @@
 ---
 name: skill-ecosystem-sync
 description: Use when syncing 4 skill registries (مزامنة السجلات). Complete skill ecosystem update workflow — update all skills across 4 registries (npx/skills.sh, GitHub published, ClawHub/Hermes hub, profile swarm), audit modified bundled skills, install missing skills from external repos, and sync to every Flutter swarm profile plus default. This is the ONE skill to load before any "update skills" task.
-version: 1.6.0
+version: 1.7.0
 author: Sulaiman
 tags: [skills, update, devops, npx, clawhub, hermes, profiles, sync, maintenance]
 ---
@@ -51,7 +51,7 @@ done
 If `repo > local` (version higher, or repo has newer LL/pattern entries), **restore repo → local** instead:
 `rsync -a /tmp/hermes-skills/skills/$skill/ ~/.hermes/skills/<category>/$skill/` — do NOT push the regression.
 
-**Known failure mode (case study in [references/2026-08-08-sync-direction-regression.md](references/2026-08-08-sync-direction-regression.md)):** a local skill copy was once a digest while the repo held the canonical version with more accumulated patterns — a blind local→repo push would have deleted public content. Rule: if the repo version is higher or richer, restore repo → local; never push the regression. When versions tie, compare content (line counts, reference files) before choosing direction.
+**Known failure mode (case study in [references/2026-08-08-sync-direction-regression.md](references/2026-08-08-sync-direction-regression.md)):** a local skill copy was once a digest while the repo held the canonical version with more accumulated patterns — a blind local→repo push would have deleted public content. Rule: if the repo version is higher or richer, restore repo → local; never push the regression. When versions tie, compare content by per-file hash — line counts and byte totals hide a same-size edit. Symlinked copies must be hashed after resolution, never judged by an rsync itemize. Build artifacts (__pycache__) and archived copies (.archive/) are not improvements: never push either.
 
 ### Pre-push personal-path scan (SECURITY GATE)
 
@@ -142,7 +142,8 @@ skills; a source that is not written down anywhere is the normal state, not a fa
 ```bash
 npx skills update -g -y
 # MANDATORY right after (PITFALL 23 — the updater re-links what it updated):
-python3 ~/.hermes/skills/devops/skill-store-hygiene/scripts/audit_skill_duplicates.py
+DUP=$(find ~/.hermes/skills -name audit_skill_duplicates.py 2>/dev/null | head -1)  # holder skill may be retired: derive the path
+python3 "$DUP"
 python3 -c "import json,pathlib,os;p=pathlib.Path.home()/'.hermes/skills/.retired.json';print([n for n in json.loads(p.read_text())['retired'] if (pathlib.Path.home()/'.hermes/skills'/n).exists()] or 'no resurrection')"
 ```
 
@@ -463,6 +464,12 @@ Rules:
   the vanished name, so the next `--diff` shows it as installed-and-current while the upstream no longer ships it.
   Report such names explicitly as `UPSTREAM-DELETED, KEPT` and let the owner decide; do not treat "0 removals" as
   "nothing changed upstream".
+
+- **PITFALL 28: an rsync itemize lies about a symlinked skill.** find -L returns the LINK path, and rsync -a (no -L) then compares the link own metadata against a real directory, so every file reports as changed while byte totals and SKILL.md diffs are empty. Measured on a fleet where most skills are symlinks into the shared store: most of the published set reported changed, and every reported file was byte-identical. Decide direction by hashing resolved files, never by an itemize string.
+
+- **PITFALL 29: a retired-and-archived skill still shows up in the sync lookup.** After a skill is moved to .archive/, a find -L ... -name lookup returns it, so the version check reads the ARCHIVED copy: a push would publish retired content over the repo canonical version, and an identical verdict can be true of the archive while the live skill is gone. Exclude the archive path from every published-set lookup and report NO-LIVE-LOCAL-COPY as its own state (repo authoritative).
+
+- **PITFALL 30: the duplicate-audit script moves with its holder skill.** A hardcoded devops/skill-store-hygiene path goes stale the moment that skill is archived, and the guard then fails while the pipeline continues (the tail of an error still exits 0). Derive the script with find and print its resolved path; a gate whose command cannot be found is not a passing gate.
 
 ---
 
