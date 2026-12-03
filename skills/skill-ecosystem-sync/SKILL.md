@@ -1,7 +1,7 @@
 ---
 name: skill-ecosystem-sync
 description: Use when syncing 4 skill registries (مزامنة السجلات). Complete skill ecosystem update workflow — update all skills across 4 registries (npx/skills.sh, GitHub published, ClawHub/Hermes hub, profile swarm), audit modified bundled skills, install missing skills from external repos, and sync to every Flutter swarm profile plus default. This is the ONE skill to load before any "update skills" task.
-version: 1.7.0
+version: 1.7.1
 author: Sulaiman
 tags: [skills, update, devops, npx, clawhub, hermes, profiles, sync, maintenance]
 ---
@@ -470,6 +470,8 @@ Rules:
 - **PITFALL 29: a retired-and-archived skill still shows up in the sync lookup.** After a skill is moved to .archive/, a find -L ... -name lookup returns it, so the version check reads the ARCHIVED copy: a push would publish retired content over the repo canonical version, and an identical verdict can be true of the archive while the live skill is gone. Exclude the archive path from every published-set lookup and report NO-LIVE-LOCAL-COPY as its own state (repo authoritative).
 
 - **PITFALL 30: the duplicate-audit script moves with its holder skill.** A hardcoded devops/skill-store-hygiene path goes stale the moment that skill is archived, and the guard then fails while the pipeline continues (the tail of an error still exits 0). Derive the script with find and print its resolved path; a gate whose command cannot be found is not a passing gate.
+
+- **PITFALL 31: the published-set lookup can resolve to a duplicate root symlink instead of the canonical copy.** When a skill exists both as a category directory (canonical) and as a root symlink twin left by the updater, a find that returns the first hit may pick the twin: the direction check then certifies the wrong bytes, and a later rsync reads a copy that hygiene is about to remove. Prefer a real (non-symlink) directory when resolving a published skill, and treat a root twin as a duplicate registration, not as the source of truth.
 
 ---
 
